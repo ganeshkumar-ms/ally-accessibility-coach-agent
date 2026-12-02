@@ -1,3 +1,52 @@
+// Friendly API & Guardrail Error Wrapper
+async function safeFetch(url, options = {}) {
+  let res;
+  try {
+    res = await fetch(url, options);
+  } catch (err) {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      throw new Error('No internet connection. Please check your network and retry.');
+    }
+    if (err && err.name === 'AbortError') {
+      throw new Error('Request timed out before the server responded. Try a smaller file or shorter prompt.');
+    }
+    throw new Error('Could not reach the agent API (network/CORS block or payload exceeds 6 MB). Keep uploads under 6 MB or verify the backend is running.');
+  }
+
+  const ct = (res.headers.get('content-type') || '').toLowerCase();
+  if (!res.ok) {
+    let raw = '';
+    try { raw = await res.clone().text(); } catch (_) {}
+    if (raw.trim().startsWith('<!doctype') || raw.trim().startsWith('<html') || ct.includes('text/html')) {
+      throw new Error(`API gateway returned HTML instead of JSON (HTTP ${res.status}). Check API routing or CloudFront edge configuration.`);
+    }
+    let parsed = null;
+    try { parsed = JSON.parse(raw); } catch (_) {}
+    if (res.status === 413) {
+      throw new Error((parsed && parsed.message) || 'Payload too large (HTTP 413): File or text exceeds the 6 MB / 60,000-character safety limit.');
+    }
+    if (res.status === 429) {
+      throw new Error('Rate limit reached (HTTP 429): Too many rapid requests (5 RPS / 10 burst limit). Please wait a few seconds and retry.');
+    }
+    if (res.status === 502 || res.status === 504) {
+      throw new Error(`Gateway timeout / temporary backend error (HTTP ${res.status}): Processing exceeded the 29s API Gateway limit. Try a smaller document or retry.`);
+    }
+    if (parsed) {
+      const rd = parsed.rejection_details;
+      if (rd && (rd.title || rd.reason)) {
+        throw new Error(`${rd.title || 'Blocked by Guardrail'}: ${rd.reason || parsed.message || ''}`.trim());
+      }
+      throw new Error(parsed.detail || parsed.message || `Request failed (HTTP ${res.status})`);
+    }
+    throw new Error(`Server returned HTTP ${res.status}: ${(raw || 'Empty response').slice(0, 180)}`);
+  }
+
+  if (ct.includes('text/html') && !String(url).includes('view-document') && !String(url).includes('/view')) {
+    throw new Error(`Unexpected HTML response (HTTP ${res.status}) instead of JSON. Check API endpoint routing.`);
+  }
+  return res;
+}
+
 const API_BASE = (import.meta.env.VITE_API_BASE || '').replace(/\/+$/, '')
 
 function urlFor(path) {
@@ -25,7 +74,7 @@ export async function prepareFilePayload(file) {
       file_content_base64: await fileToBase64(file),
     }
   }
-  const presignRes = await fetch(urlFor('/api/get-upload-url'), {
+  const presignRes = await safeFetch(urlFor('/api/get-upload-url'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -37,7 +86,7 @@ export async function prepareFilePayload(file) {
     throw new Error(`Upload URL error (${presignRes.status})`)
   }
   const { upload_url, s3_key } = await presignRes.json()
-  const putRes = await fetch(upload_url, {
+  const putRes = await safeFetch(upload_url, {
     method: 'PUT',
     headers: { 'Content-Type': file.type || 'application/octet-stream' },
     body: file,
@@ -60,7 +109,7 @@ export async function sendAllyReview({ message, history, filePayload, documents 
   if (Array.isArray(documents) && documents.length > 0) {
     body.documents = documents
   }
-  const res = await fetch(urlFor('/api/review'), {
+  const res = await safeFetch(urlFor('/api/review'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -73,7 +122,7 @@ export async function sendAllyReview({ message, history, filePayload, documents 
 }
 
 export async function scanPath(folderPath) {
-  const res = await fetch(urlFor('/api/scan-path'), {
+  const res = await safeFetch(urlFor('/api/scan-path'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ folder_path: folderPath }),
@@ -90,7 +139,7 @@ export async function fetchDocumentPreview(s3Key, fileName) {
     s3_key: s3Key,
     file_name: fileName || '',
   })
-  const res = await fetch(urlFor(`/api/view-document?${params.toString()}`))
+  const res = await safeFetch(urlFor(`/api/view-document?${params.toString()}`))
   if (!res.ok) {
     throw new Error(`Unable to load preview (${res.status})`)
   }
