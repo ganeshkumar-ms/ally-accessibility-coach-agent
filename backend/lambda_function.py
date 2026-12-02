@@ -43,6 +43,13 @@ def _read_s3_bytes(key: str) -> bytes:
     return obj['Body'].read()
 
 
+try:
+    from services.enterprise_security import enforce_payload_and_ip_guard, install_bedrock_guardrail_hook
+    install_bedrock_guardrail_hook()
+except Exception:
+    enforce_payload_and_ip_guard = None
+
+
 def lambda_handler(event, context):
     method = (
         event.get('requestContext', {}).get('http', {}).get('method')
