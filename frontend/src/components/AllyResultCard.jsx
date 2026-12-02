@@ -126,11 +126,7 @@ function GuardrailAlertCard({ data, guardrails }) {
   );
 }
 
-export default function AllyResultCard({ data, guardrails: propGuardrails, onSendPrompt }) {
-  if (data?.rejected || data?.rejection_details || guardrails?.status === 'BLOCKED') {
-    return <GuardrailAlertCard data={data} guardrails={guardrails} />
-  }
-
+function _InnerAllyResultCard({ data, guardrails: propGuardrails, onSendPrompt }) {
   const [showRemediated, setShowRemediated] = useState(false)
   const [remediationChoice, setRemediationChoice] = useState(null) // 'yes' | 'no' | null
   const [copiedCode, setCopiedCode] = useState(false)
@@ -849,4 +845,12 @@ export default function AllyResultCard({ data, guardrails: propGuardrails, onSen
       )}
     </div>
   )
+}
+
+export default function AllyResultCard(props) {
+  const g = props?.guardrails || props?.data?.guardrails;
+  if (props?.data?.rejected || props?.data?.rejection_details || g?.status === 'BLOCKED') {
+    return <GuardrailAlertCard data={props?.data} guardrails={g} />;
+  }
+  return <_InnerAllyResultCard {...props} />;
 }
