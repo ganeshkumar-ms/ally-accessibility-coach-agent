@@ -724,7 +724,7 @@ def _looks_like_review_request(text: str) -> bool:
 
 def review_or_chat(
     user_message: str,
-    history: list = None,
+    history: list | None = None,
     document_text: str = '',
     file_name: str = '',
     source_url: str = '',
