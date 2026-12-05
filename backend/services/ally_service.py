@@ -6,7 +6,7 @@ import random
 import re
 from pathlib import Path
 import boto3
-from services import guardrail_service
+from . import guardrail_service
 
 try:
     from dotenv import load_dotenv
