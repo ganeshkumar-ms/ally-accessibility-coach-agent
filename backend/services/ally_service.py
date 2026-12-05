@@ -16,6 +16,71 @@ except ImportError:
     pass
 
 
+def _infer_content_title(raw_text: str, default_label: str = "Content Analysis") -> str:
+    """Derive a concise 2-4 word title purely from document structure & text tokens (never filename or person names)."""
+    txt = (raw_text or "").strip()
+    if not txt:
+        return default_label
+    stop = {"the", "a", "an", "and", "or", "for", "of", "to", "in", "on", "with", "by", "at", "from", "is", "are", "this", "that", "please", "immediately", "pay"}
+    person_or_id_keys = {"customer", "name", "client", "account holder", "recipient", "card", "pan", "cvv", "ssn", "aadhaar", "phone", "email", "address", "to", "from", "dear", "hello", "hi", "hey"}
+
+    # 1. Explicit Subject / Title / Re header
+    m_subj = re.search(r"(?:^|\n)\s*(?:subject|title|topic|re)\s*:\s*([^\n]{4,80})", txt, re.I)
+    if m_subj:
+        words = [w for w in re.findall(r"[A-Za-z][A-Za-z0-9'-]*", m_subj.group(1)) if w.lower() not in stop]
+        if len(words) >= 2:
+            return " ".join(w.capitalize() for w in words[:4])
+
+    # 2. Structural heading line (non key-value, non salutation)
+    clause_candidates = []
+    field_nouns = []
+    for ln in txt.splitlines():
+        clean_ln = re.sub(r"^[#*\-\d.)\s]+", "", ln).strip()
+        if len(clean_ln) < 4:
+            continue
+        low_ln = clean_ln.lower()
+        if any(low_ln.startswith(k + ":") or low_ln.startswith(k + " ") for k in person_or_id_keys):
+            continue
+        if ":" in clean_ln:
+            lhs, rhs = clean_ln.split(":", 1)
+            lhs_words = re.findall(r"[A-Za-z]+", lhs)
+            lhs_low = " ".join(w.lower() for w in lhs_words)
+            if lhs_low and lhs_low not in person_or_id_keys:
+                # Notice-like clause before colon (e.g. "Overdue payment notice: ...")
+                if 2 <= len(lhs_words) <= 5 and len(rhs.strip().split()) >= 2 and not re.search(r"\d", rhs):
+                    clause_candidates.append(lhs_words)
+                elif 1 <= len(lhs_words) <= 3:
+                    field_nouns.extend(w for w in lhs_words if w.lower() not in {"total", "opening", "closing", "minimum", "date", "number", "id"})
+            continue
+        words = [w for w in re.findall(r"[A-Za-z]+", clean_ln) if w.lower() not in stop]
+        if 2 <= len(words) <= 8:
+            return " ".join(w.capitalize() for w in words[:4])
+
+    if clause_candidates:
+        words = [w for w in clause_candidates[0] if w.lower() not in stop]
+        if words:
+            return " ".join(w.capitalize() for w in words[:4])
+
+    if field_nouns:
+        seen = []
+        for w in field_nouns:
+            wl = w.lower()
+            if wl not in stop and wl not in [x.lower() for x in seen]:
+                seen.append(w.capitalize())
+        if len(seen) >= 2:
+            return " ".join(seen[:4])
+
+    # 3. Token frequency fallback from body text (purely algorithmic, zero domain dictionary)
+    tokens = [w for w in re.findall(r"[A-Za-z]{4,}", txt) if w.lower() not in stop and w.lower() not in person_or_id_keys]
+    uniq = []
+    for w in tokens:
+        if w.lower() not in [u.lower() for u in uniq]:
+            uniq.append(w.capitalize())
+        if len(uniq) == 3:
+            break
+    return " ".join(uniq) if len(uniq) >= 2 else default_label
+
+
 def get_bedrock_client():
     return boto3.client(
         'bedrock-runtime',
@@ -169,7 +234,7 @@ def _strip_json_fences(raw_text: str) -> str:
     return cleaned.strip()
 
 
-def _clean_audit_title(raw_title: str = '', file_name: str = '', source_url: str = '') -> str:
+def _clean_audit_title(raw_title: str = '', file_name: str = '', source_url: str = '', content_text: str = '') -> str:
     candidate = (raw_title or '').strip()
     if candidate and not re.search(r'\.(?:html?|jsx|tsx|css|js|md|pdf|docx)\b', candidate, re.I) and 'highlighted_' not in candidate.lower():
         if len(candidate) <= 44:
@@ -177,15 +242,10 @@ def _clean_audit_title(raw_title: str = '', file_name: str = '', source_url: str
     if source_url:
         host = re.sub(r'^https?://(?:www\.)?', '', source_url.strip(), flags=re.I).split('/')[0]
         domain_part = host.split('.')[0].capitalize() if '.' in host else host
-        return f'{domain_part} Web Accessibility Audit'
-    if file_name:
-        stem = re.sub(r'\.[^.]+$', '', file_name.strip())
-        stem = re.sub(r'^(?:highlighted_|remediated_|wcag_|final_|fixed_)+', '', stem, flags=re.I)
-        words = [w.upper() if w.lower() in ('ui', 'ux', 'wcag', 'html', 'css', 'api', 'cms', 'dom') else w.capitalize() for w in re.split(r'[\s_\-]+', stem) if w]
-        clean_name = ' '.join(words[:5]).strip()
-        if clean_name:
-            return f'{clean_name} Accessibility Audit'
-    return candidate[:44] if candidate else 'Enterprise Web Accessibility Audit'
+        return f'{domain_part} Accessibility Audit'
+    if content_text:
+        return _infer_content_title(content_text, 'Accessibility Audit')
+    return candidate[:44] if candidate else 'Accessibility Audit'
 
 
 def _extract_tag_badge(snippet: str, category: str = '') -> str:
@@ -460,7 +520,7 @@ def _deterministic_fallback(text: str, file_name: str = '', source_url: str = ''
     score = max(35, min(96, 96 - crit_cnt * 22 - high_cnt * 14 - med_cnt * 7 - low_cnt * 2))
 
     remediated_doc = _generate_remediated_document(text or '', findings)
-    clean_title = _clean_audit_title('', file_name, source_url)
+    clean_title = _clean_audit_title('', '', source_url, text or '')
 
     return {
         'type': 'accessibility_review',
