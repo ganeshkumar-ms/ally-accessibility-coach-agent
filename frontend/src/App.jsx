@@ -76,6 +76,7 @@ function _stripGreetingPrefix(raw, aiResponse) {
 }
 
 function deriveTitle(text, doc, aiRes) {
+  if (typeof aiRes !== "undefined" && aiRes && (aiRes.rejected || aiRes.rejection_details || aiRes.guardrails?.status === "BLOCKED")) return _stripGreetingPrefix("", aiRes)
   text = _stripGreetingPrefix(text)
   if (aiRes?.review_title) {
     const rawRev = String(aiRes.review_title).trim()
