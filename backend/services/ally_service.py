@@ -764,7 +764,7 @@ def review_or_chat(
         return {'type': 'chat', 'message': _pick_non_repeating_greeting(safe_history)}
 
     if not has_doc and clean_msg and not source_url:
-        from .enterprise_security import classify_user_intent, build_anti_repeat_note
+        from .enterprise_security import classify_user_intent, build_anti_repeat_note, build_domain_scope_instruction
         has_hist_doc = any(len(str(m.get('content', ''))) > 120 for m in (safe_history or []))
         intent_res = classify_user_intent(
             clean_msg,
@@ -781,6 +781,8 @@ def review_or_chat(
             }
         if intent_res.get('corrections'):
             clean_msg = f"{clean_msg}\n(Interpreted request: {intent_res['normalized_text']})"
+        if intent_res['intent'] == 'qa':
+            clean_msg = f"{clean_msg}{build_domain_scope_instruction('ally')}"
         anti_repeat = build_anti_repeat_note(safe_history)
         if anti_repeat:
             clean_msg = f"{clean_msg}{anti_repeat}"
