@@ -402,7 +402,7 @@ function _InnerAllyResultCard({ data, guardrails: propGuardrails, onSendPrompt }
             {guardrails?.status === 'BLOCKED'
               ? `Blocked: ${guardrails.triggered_rule || guardrails.rejection_reason || 'Policy Violation'}`
               : guardrails?.risk_flags?.length > 0
-              ? `Review Needed: ${guardrails.risk_flags.map(f => f.flag_code).join(', ')}`
+              ? `Review Needed (${guardrails.risk_flags.length} ${guardrails.risk_flags.length === 1 ? 'Flag' : 'Flags'})`
               : guardrails?.status === 'REDACTED'
               ? `${guardrails.redacted_count || 1} Secret(s) Sanitized`
               : 'Verification: Passed'}
