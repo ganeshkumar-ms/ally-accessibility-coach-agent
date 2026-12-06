@@ -199,8 +199,8 @@ def validate_file_pre_extract(
             policy=pol,
         )
 
-    # 1b. Active HTML / JavaScript XSS payload blocked in non-code agents
-    if ext in ('.html', '.htm', '.svg', '.xhtml', '.txt', '.md', '.xml'):
+    # 1b. Active HTML / JavaScript XSS payload blocked in non-code agents (skip for ALLY code/HTML auditor)
+    if pol.get('name') not in ('ALLY', 'BRIDGE') and ext in ('.html', '.htm', '.svg', '.xhtml', '.txt', '.md', '.xml'):
         head_txt = data[:65536].decode('utf-8', errors='ignore')
         if re.search(r'<\s*(?:script|iframe|object|embed)\b|javascript\s*:|\bon(?:click|error|load|mouseover|focus|submit)\s*=', head_txt, re.I):
             return _build_rejection(
