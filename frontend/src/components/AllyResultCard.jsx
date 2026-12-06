@@ -144,6 +144,7 @@ function GuardrailAlertCard({ data, guardrails }) {
 }
 
 function _InnerAllyResultCard({ data, guardrails: propGuardrails, onSendPrompt }) {
+  const [showRiskFlags, setShowRiskFlags] = useState(false)
   const [showRemediated, setShowRemediated] = useState(false)
   const [remediationChoice, setRemediationChoice] = useState(null) // 'yes' | 'no' | null
   const [copiedCode, setCopiedCode] = useState(false)
@@ -391,9 +392,11 @@ function _InnerAllyResultCard({ data, guardrails: propGuardrails, onSendPrompt }
               ? '1px solid rgba(52, 211, 153, 0.45)'
               : '1px solid rgba(52, 211, 153, 0.45)',
             ...(guardrails?.risk_flags?.length > 0 && guardrails?.status !== 'BLOCKED'
-              ? { color: '#fbbf24', background: 'rgba(251, 191, 36, 0.1)' }
+              ? { color: '#fbbf24', background: 'rgba(251, 191, 36, 0.1)', cursor: 'pointer', whiteSpace: 'nowrap' }
               : {})
           }}
+          title={guardrails?.risk_flags?.length > 0 ? 'Click to view flag details' : undefined}
+          onClick={() => guardrails?.risk_flags?.length > 0 && setShowRiskFlags(v => !v)}
         >
           <svg className="iconSvg" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2">
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
@@ -402,7 +405,7 @@ function _InnerAllyResultCard({ data, guardrails: propGuardrails, onSendPrompt }
             {guardrails?.status === 'BLOCKED'
               ? `Blocked: ${guardrails.triggered_rule || guardrails.rejection_reason || 'Policy Violation'}`
               : guardrails?.risk_flags?.length > 0
-              ? `Review Needed (${guardrails.risk_flags.length} ${guardrails.risk_flags.length === 1 ? 'Flag' : 'Flags'})`
+              ? `Review Needed (${guardrails.risk_flags.length} ${guardrails.risk_flags.length === 1 ? 'Flag' : 'Flags'}) ${showRiskFlags ? '▲' : '▼'}`
               : guardrails?.status === 'REDACTED'
               ? `${guardrails.redacted_count || 1} Secret(s) Sanitized`
               : 'Verification: Passed'}
@@ -430,6 +433,20 @@ function _InnerAllyResultCard({ data, guardrails: propGuardrails, onSendPrompt }
           </span>
         )}
       </div>
+
+      {showRiskFlags && guardrails?.risk_flags?.length > 0 && (
+        <div style={{ margin: '0 0 12px', padding: '10px 14px', borderRadius: '10px', background: 'rgba(15, 23, 42, 0.85)', border: '1px solid rgba(251, 191, 36, 0.4)', fontSize: '12px', color: '#e2e8f0' }}>
+          <div style={{ fontWeight: 700, color: '#fbbf24', marginBottom: '6px' }}>Human Review Flags ({guardrails.risk_flags.length})</div>
+          <ul style={{ margin: 0, paddingLeft: '18px', display: 'grid', gap: '5px' }}>
+            {guardrails.risk_flags.map((rf, idx) => (
+              <li key={idx}>
+                <strong style={{ color: '#fde68a' }}>{rf.flag_code}</strong>{rf.severity ? ` [${rf.severity}]` : ''}: {rf.description}
+                {rf.evidence ? <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '2px' }}>Evidence: {rf.evidence}</div> : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {/* 0.1 QUARANTINED FILES NOTICE (Fault-Tolerant Bulk Processing) */}
       {quarantinedFiles.length > 0 && (
