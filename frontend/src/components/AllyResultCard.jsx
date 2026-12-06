@@ -385,9 +385,14 @@ function _InnerAllyResultCard({ data, guardrails: propGuardrails, onSendPrompt }
               : '#34d399',
             border: guardrails?.status === 'BLOCKED'
               ? '1px solid rgba(239, 68, 68, 0.65)'
+              : guardrails?.risk_flags?.length > 0
+              ? '1px solid rgba(251, 191, 36, 0.55)'
               : guardrails?.status === 'REDACTED'
               ? '1px solid rgba(52, 211, 153, 0.45)'
-              : '1px solid rgba(52, 211, 153, 0.45)'
+              : '1px solid rgba(52, 211, 153, 0.45)',
+            ...(guardrails?.risk_flags?.length > 0 && guardrails?.status !== 'BLOCKED'
+              ? { color: '#fbbf24', background: 'rgba(251, 191, 36, 0.1)' }
+              : {})
           }}
         >
           <svg className="iconSvg" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2">
@@ -395,10 +400,12 @@ function _InnerAllyResultCard({ data, guardrails: propGuardrails, onSendPrompt }
           </svg>
           <span>
             {guardrails?.status === 'BLOCKED'
-              ? `Guardrails: Blocked (${guardrails.triggered_rule || guardrails.rejection_reason || 'Policy Violation'})`
+              ? `Blocked: ${guardrails.triggered_rule || guardrails.rejection_reason || 'Policy Violation'}`
+              : guardrails?.risk_flags?.length > 0
+              ? `Review Needed: ${guardrails.risk_flags.map(f => f.flag_code).join(', ')}`
               : guardrails?.status === 'REDACTED'
-              ? `Guardrails: ${guardrails.redacted_count || 1} Secret(s) Sanitized`
-              : 'Guardrails: Passed · Verified Safe'}
+              ? `${guardrails.redacted_count || 1} Secret(s) Sanitized`
+              : 'Verification: Passed'}
           </span>
         </span>
 

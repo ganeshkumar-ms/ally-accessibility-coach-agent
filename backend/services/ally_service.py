@@ -749,6 +749,7 @@ def review_or_chat(
             }
         }
     clean_msg = msg_guard.get('sanitized_text', clean_msg)
+    active_guard = msg_guard
     if has_doc:
         doc_guard = guardrail_service.inspect_and_sanitize(document_text, is_document=True)
         if doc_guard.get('blocked'):
@@ -759,6 +760,7 @@ def review_or_chat(
                 'rejected': True,
             }
         document_text = doc_guard.get('sanitized_text', document_text)
+        active_guard = doc_guard
 
     if not has_doc and clean_msg and GREETING_REGEX.match(clean_msg):
         return {'type': 'chat', 'message': _pick_non_repeating_greeting(safe_history)}
@@ -854,7 +856,7 @@ def review_or_chat(
                     res = _normalize_review(parsed, fallback_scope, document_text or clean_msg, source_url)
                     trace_code = f"ALY-{datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
                     res['trace_id'] = trace_code
-                    res['guardrails'] = {"status": "PASSED", "pci_dss_sanitized": True}
+                    res['guardrails'] = active_guard.get('guardrails') or {"status": "PASSED", "pci_dss_sanitized": True, "risk_flags": [], "human_review_required": False}
                     return res
                 if parsed.get('type') == 'chat' and parsed.get('message'):
                     return {'type': 'chat', 'message': str(parsed['message']).strip()}
