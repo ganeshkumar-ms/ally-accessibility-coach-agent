@@ -1145,6 +1145,9 @@ header {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .allyTop {
@@ -1265,6 +1268,8 @@ header {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .sectionHead {
@@ -2489,6 +2494,14 @@ html, body {
 .allyRow td {
   padding: 12px 14px;
   vertical-align: top;
+}
+.allyRow pre,
+.allyRow .fixCodeBox,
+.allyRow .codeBlock {
+  max-height: 140px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 /* Cell 1: WCAG Criterion & Element */
