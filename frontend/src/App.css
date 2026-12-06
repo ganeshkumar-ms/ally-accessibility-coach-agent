@@ -2369,13 +2369,19 @@ html, body {
 /* WCAG Enterprise Scannable Table */
 .tableWrap {
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  height: auto;
+  min-height: 0;
   overflow-x: auto;
   border: 1px solid rgba(7, 140, 255, 0.25);
   border-radius: 12px;
   background: rgba(2, 12, 22, 0.55);
 }
 .allyTable {
-  width: 100% !important;
+  display: table !important;
+  width: max-content !important;
+  min-width: 100% !important;
   border-collapse: collapse;
   font-size: 12.5px;
   text-align: left;
@@ -2497,9 +2503,11 @@ html, body {
 }
 .allyRow pre,
 .allyRow .fixCodeBox,
-.allyRow .codeBlock {
-  max-height: 140px;
-  overflow: auto;
+.allyRow .codeBlock,
+.allyRow .codePre,
+.allyRow .improveDesc {
+  max-height: 96px;
+  overflow-y: auto;
   white-space: pre-wrap;
   word-break: break-word;
 }
