@@ -438,10 +438,18 @@ export default function App() {
   }
 
   async function handleSend(rawText, filesOverride, docsOverride) {
-    const text = String(rawText || '').trim()
-    const files = filesOverride !== undefined ? filesOverride : attachedFiles
-    const hasFiles = Array.isArray(files) && files.length > 0
+    let text = String(rawText || '').trim()
+    let files = filesOverride !== undefined ? filesOverride : attachedFiles
+    let hasFiles = Array.isArray(files) && files.length > 0
     const hasDocs = Array.isArray(docsOverride) && docsOverride.length > 0
+
+    if (/^(?:retry|try\s+again|resend|re-?run)[\s!.,?]*$/i.test(text) && !hasFiles && !hasDocs && window.__lastAgentSubmit) {
+      text = window.__lastAgentSubmit.text || text
+      files = window.__lastAgentSubmit.files || []
+      hasFiles = Array.isArray(files) && files.length > 0
+    } else if (text || hasFiles) {
+      window.__lastAgentSubmit = { text, files: hasFiles ? files : [] }
+    }
 
     if (!text && !hasFiles && !hasDocs) return
     if (isLoading) return
