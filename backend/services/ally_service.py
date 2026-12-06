@@ -763,6 +763,24 @@ def review_or_chat(
     if not has_doc and clean_msg and GREETING_REGEX.match(clean_msg):
         return {'type': 'chat', 'message': _pick_non_repeating_greeting(safe_history)}
 
+    if not has_doc and clean_msg and not source_url:
+        from .enterprise_security import classify_user_intent
+        has_hist_doc = any(len(str(m.get('content', ''))) > 120 for m in (safe_history or []))
+        intent_res = classify_user_intent(
+            clean_msg,
+            agent_id='ally',
+            has_document=has_hist_doc,
+            is_followup_on_active_doc=has_hist_doc,
+        )
+        if intent_res['intent'] == 'clarify':
+            return {
+                'type': 'chat',
+                'message': intent_res['clarification_message'],
+                'guardrails': msg_guard.get('guardrails', {'status': 'PASSED'}),
+            }
+        if intent_res.get('corrections'):
+            clean_msg = f"{clean_msg}\n(Interpreted request: {intent_res['normalized_text']})"
+
     # If user asks to update or confirms 'yes', check for previous review in history
     is_confirm = bool(re.search(r'\b(?:yes|apply|update|fix\s+it|update\s+document|remediate|apply\s+fixes)\b', clean_msg, re.I))
     if is_confirm:
