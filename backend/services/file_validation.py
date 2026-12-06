@@ -4,7 +4,14 @@ import zipfile
 from pathlib import Path
 from typing import Dict, Optional, Tuple
 
-AGENT_FILE_POLICY = {'name': 'ALLY', 'supports_vision': True, 'supports_zip': True, 'max_bytes': 10485760, 'supported_formats': 'PDF (digital or scanned), Word (.docx), Excel (.xlsx), PowerPoint (.pptx), CSV, JSON, XML, YAML, SQL, HTML, Markdown (.md), TXT, Source Code, Images (.png, .jpg, .webp, .gif), and ZIP archives'}
+AGENT_FILE_POLICY = {
+    'name': 'ALLY',
+    'supports_vision': True,
+    'supports_zip': False,
+    'max_bytes': 10485760,
+    'allowed_exts': {'.css', '.htm', '.html', '.jpeg', '.jpg', '.js', '.jsx', '.png', '.scss', '.svelte', '.svg', '.ts', '.tsx', '.vue', '.webp'},
+    'supported_formats': 'Web URLs (https://...), HTML (.html, .htm), JS/JSX/TS/TSX, CSS/SCSS, Vue/Svelte, SVG, and UI Screenshots (.png, .jpg, .webp)',
+}
 
 IMAGE_EXTS = {
     '.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.tiff', '.tif', '.ico', '.heic', '.avif',
