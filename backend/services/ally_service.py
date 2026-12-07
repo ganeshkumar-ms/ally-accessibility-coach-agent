@@ -6,6 +6,8 @@ import random
 import re
 from pathlib import Path
 import boto3
+from botocore.config import Config
+import time
 from . import guardrail_service
 
 try:
@@ -85,6 +87,7 @@ def get_bedrock_client():
     return boto3.client(
         'bedrock-runtime',
         region_name=os.getenv('AWS_DEFAULT_REGION') or os.getenv('AWS_REGION') or 'us-east-1',
+        config=Config(read_timeout=16, connect_timeout=4, retries={'max_attempts': 0}),
     )
 
 
@@ -839,7 +842,10 @@ def review_or_chat(
 
     raw_output = None
     client = get_bedrock_client()
-    for mid in (MODEL_ID, FALLBACK_MODEL_ID):
+    t0 = time.monotonic()
+    for idx, mid in enumerate((MODEL_ID, FALLBACK_MODEL_ID)):
+        if idx > 0 and (time.monotonic() - t0) >= 12.0:
+            break
         try:
             raw_output = _invoke_bedrock(client, mid, bedrock_messages)
             if raw_output:
