@@ -883,7 +883,7 @@ def _generate_remediated_document(original_doc: str, findings: list) -> str:
                 lines.append(f.get('compliant_code'))
         return "\n".join(lines)
     
-    remediated = original_doc
+    remediated = re.sub(r'</?\s*untrusted_document_data\b[^>]*>\s*', '', original_doc, flags=re.IGNORECASE).strip()
     for f in findings:
         non_comp = f.get('non_compliant_code') or f.get('original_snippet')
         comp = f.get('compliant_code') or f.get('suggested_fix')
