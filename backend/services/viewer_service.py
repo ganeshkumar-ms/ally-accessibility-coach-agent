@@ -24,15 +24,15 @@ def build_viewer_html(file_name: str, extracted_text: str) -> str:
     align-items: center;
     padding-bottom: 14px;
     margin-bottom: 18px;
-    border-bottom: 1px solid rgba(0, 218, 75, 0.25);
+    border-bottom: 1px solid rgba(56, 189, 248, 0.25);
   }}
   .badge {{
     font-size: 11px;
     font-weight: 700;
     letter-spacing: 1.4px;
     color: #38bdf8;
-    background: rgba(0, 218, 75, 0.14);
-    border: 1px solid rgba(0, 218, 75, 0.36);
+    background: rgba(56, 189, 248, 0.14);
+    border: 1px solid rgba(56, 189, 248, 0.36);
     padding: 4px 10px;
     border-radius: 999px;
   }}
@@ -45,8 +45,8 @@ def build_viewer_html(file_name: str, extracted_text: str) -> str:
     margin: 0;
     white-space: pre-wrap;
     word-break: break-word;
-    background: rgba(8, 37, 15, 0.72);
-    border: 1px solid rgba(0, 218, 75, 0.20);
+    background: rgba(7, 31, 56, 0.85);
+    border: 1px solid rgba(56, 189, 248, 0.22);
     border-radius: 14px;
     padding: 18px;
     font-family: "JetBrains Mono", Consolas, monospace;
