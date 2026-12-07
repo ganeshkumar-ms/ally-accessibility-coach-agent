@@ -269,7 +269,18 @@ function _InnerAllyResultCard({ data, guardrails: propGuardrails, onSendPrompt }
   const m = data.metrics || {}
   const findings = data.findings || []
   const strengths = data.strengths || []
-  const score = data.accessibility_score ?? data.readiness_score ?? 75
+  const computedFallbackScore = useMemo(() => {
+    let penalty = 0
+    for (const f of findings) {
+      const sev = String(f?.severity || '').toLowerCase()
+      if (sev === 'critical') penalty += 22
+      else if (sev === 'high') penalty += 14
+      else if (sev === 'medium') penalty += 7
+      else if (sev === 'low') penalty += 2
+    }
+    return Math.max(0, Math.min(100, 100 - penalty))
+  }, [findings])
+  const score = data.accessibility_score ?? data.readiness_score ?? computedFallbackScore
   const isRemediated = Boolean(data.is_remediated)
   const remediatedDoc = useMemo(() => {
     if (data.remediated_document && String(data.remediated_document).trim()) {
