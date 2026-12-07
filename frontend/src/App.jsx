@@ -700,7 +700,7 @@ export default function App() {
       const errMsg = {
         id: `a_${Date.now()}`,
         role: 'assistant',
-        content: `Unable to complete accessibility review right now: ${err.message || 'Network error'}`,
+        content: `ALLY encountered an error: ${err.message || 'Network error'}`,
       }
       setSessions(prev => {
         const target = prev.find(s => s.id === sessionId)
