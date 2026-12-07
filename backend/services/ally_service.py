@@ -520,7 +520,7 @@ def _deterministic_fallback(text: str, file_name: str = '', source_url: str = ''
     man_cnt = sum(1 for f in findings if f.get('status') == 'MANUAL_VERIFICATION')
 
     verdict = 'CRITICAL_BARRIERS' if (crit_cnt + high_cnt) >= 2 else ('NEEDS_COACHING' if conf_cnt >= 1 else 'STRONG_ACCESSIBILITY')
-    score = max(35, min(96, 96 - crit_cnt * 22 - high_cnt * 14 - med_cnt * 7 - low_cnt * 2))
+    score = max(0, min(100, 100 - crit_cnt * 22 - high_cnt * 14 - med_cnt * 7 - low_cnt * 2))
 
     remediated_doc = _generate_remediated_document(text or '', findings)
     clean_title = _clean_audit_title('', '', source_url, text or '')
@@ -644,7 +644,7 @@ def _normalize_review(payload: dict, fallback_scope: str, source_text: str = '',
     try:
         score = int(payload.get('readiness_score'))
     except Exception:
-        score = max(35, min(95, 95 - crit_cnt * 25 - high_cnt * 16 - med_cnt * 8 - low_cnt * 3))
+        score = max(0, min(100, 100 - crit_cnt * 22 - high_cnt * 14 - med_cnt * 7 - low_cnt * 2))
     score = max(0, min(100, score))
 
     metrics = payload.get('metrics') if isinstance(payload.get('metrics'), dict) else {}
