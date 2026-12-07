@@ -8,6 +8,8 @@ async function safeFetch(url, options = {}) {
     for (const val of body.values()) {
       bodyBytes += (val && typeof val === 'object' && typeof val.size === 'number') ? val.size : new Blob([String(val)]).size;
     }
+  } else if (body && typeof body === 'object' && typeof body.size === 'number') {
+    bodyBytes = body.size;
   }
   if (bodyBytes > 5.5 * 1024 * 1024) {
     throw new Error('This file exceeds the 6 MB upload limit and cannot be accepted. Please upload a smaller file.');
@@ -82,6 +84,9 @@ export function fileToBase64(file) {
 
 export async function prepareFilePayload(file) {
   if (!file) return {}
+  if (file.size > 5.5 * 1024 * 1024) {
+    throw new Error('This file exceeds the 6 MB upload limit and cannot be accepted. Please upload a smaller file.')
+  }
   const inlineLimit = 2.2 * 1024 * 1024
   if (file.size <= inlineLimit) {
     return {
