@@ -1,3 +1,4 @@
+import { ResultErrorBoundary } from './ErrorBoundary.jsx'
 import { useState, useMemo } from 'react'
 
 function formatInlineBold(text) {
@@ -908,10 +909,18 @@ function _InnerAllyResultCard({ data, guardrails: propGuardrails, onSendPrompt }
   )
 }
 
-export default function AllyResultCard(props) {
+function _SafeWrapped_AllyResultCard(props) {
   const g = props?.guardrails || props?.data?.guardrails || props?.data?.guardrail_details?.guardrails;
   if (props?.data?.rejected || props?.data?.rejection_details || props?.data?.guardrail_status === 'BLOCKED' || props?.data?.guardrail_details?.blocked || g?.status === 'BLOCKED') {
     return <GuardrailAlertCard data={props?.data} guardrails={g} />;
   }
   return <_InnerAllyResultCard {...props} />;
+}
+
+export default function AllyResultCard(props) {
+  return (
+    <ResultErrorBoundary data={props?.data || props?.result}>
+      <_SafeWrapped_AllyResultCard {...props} />
+    </ResultErrorBoundary>
+  )
 }
