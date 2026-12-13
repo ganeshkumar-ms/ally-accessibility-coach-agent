@@ -796,7 +796,7 @@ export default function App() {
                   <input
                     value={homeInput}
                     onChange={e => setHomeInput(e.target.value)}
-                    placeholder="Ask ALLY, paste a URL (https://...), or paste UI / HTML markup..."
+                    placeholder="Ask ALLY, enter a URL (https://...), or attach UI files..."
                     aria-label="Start conversation"
                   />
                   <button className="send" type="submit" aria-label="Send">
@@ -955,7 +955,7 @@ export default function App() {
                       </div>
                       <b style={{ display: 'block', color: '#fff', fontSize: '18px' }}>Start a new WCAG 2.2 coaching session with ALLY</b>
                       <p style={{ fontSize: '14.5px', lineHeight: '1.65', marginTop: '10px', marginBottom: 0 }}>
-                        Share a webpage URL, paste HTML/JSX/CSS markup, or attach UI files below to uncover WCAG 2.2 Level A/AA barriers and generate compliant code fixes.
+                        Share a webpage URL or attach UI files below to uncover WCAG 2.2 Level A/AA barriers and generate compliant code fixes.
                       </p>
                     </div>
                   )}
@@ -1189,7 +1189,7 @@ export default function App() {
                         ref={chatInputRef}
                         value={chatInput}
                         onChange={e => setChatInput(e.target.value)}
-                        placeholder="Message ALLY, paste a URL (https://...), or paste UI / HTML..."
+                        placeholder="Message ALLY, enter a URL (https://...), or attach UI files..."
                         maxLength={4000}
                         autoComplete="off"
                         aria-label="Message"
