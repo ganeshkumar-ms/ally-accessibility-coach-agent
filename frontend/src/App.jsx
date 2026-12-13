@@ -1,3 +1,4 @@
+import { ACCEPT_ATTR, guardSingleFile, guardFileList } from './utils/filePolicy.js'
 import React, { Component, useState, useEffect, useRef, useMemo } from 'react'
 import AllySidebar from './components/AllySidebar'
 import AllyResultCard from './components/AllyResultCard'
@@ -476,7 +477,8 @@ export default function App() {
 
   function handleFileSelect(fileList) {
     if (!fileList || fileList.length === 0) return
-    const incoming = Array.from(fileList)
+    const incoming = guardFileList(fileList)
+    if (!incoming.length) return
     setAttachedFiles(prev => {
       const existingNames = new Set(prev.map(f => f.name))
       const fresh = incoming.filter(f => !existingNames.has(f.name))
@@ -762,7 +764,7 @@ export default function App() {
                   <input
                     ref={homeFileRef}
                     className="fileInput"
-                    type="file"
+                    type="file" accept={ACCEPT_ATTR}
                     multiple
                     onChange={e => {
                       handleFileSelect(e.target.files)
@@ -1154,7 +1156,7 @@ export default function App() {
                       <input
                         ref={chatFileRef}
                         className="fileInput"
-                        type="file"
+                        type="file" accept={ACCEPT_ATTR}
                         multiple
                         onChange={e => {
                           handleFileSelect(e.target.files)
