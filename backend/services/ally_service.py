@@ -804,26 +804,38 @@ def review_or_chat(
         if last_review_data and last_review_data.get('findings'):
             findings = last_review_data.get('findings', [])
             remediated_doc = last_review_data.get('remediated_document') or _generate_remediated_document(document_text, findings)
+            recheck = _deterministic_fallback(remediated_doc, file_name or '', source_url or '')
+            recheck_metrics = recheck.get('metrics', {})
+            recheck_score = recheck.get('readiness_score', 0)
+            recheck_verdict = recheck.get('coach_verdict', 'NEEDS_COACHING')
+            remaining_conf = recheck_metrics.get('confirmed_violations', 0)
             return {
                 'type': 'accessibility_review',
-                'review_title': 'Fully Remediated Document (100% WCAG 2.2 Compliant)',
+                'review_title': f"Remediated Document ({recheck_score}% WCAG 2.2 Readiness)",
                 'content_scope': last_review_data.get('content_scope', 'Remediated Document'),
-                'coach_verdict': 'STRONG_ACCESSIBILITY',
-                'readiness_score': 100,
-                'accessibility_score': 100,
+                'coach_verdict': recheck_verdict,
+                'readiness_score': recheck_score,
+                'accessibility_score': recheck_score,
                 'is_remediated': True,
-                'coach_summary': 'All WCAG 2.2 accessibility violations have been resolved with maximum precision. The document now meets full Level AA/AAA accessibility standards.',
+                'coach_summary': (
+                    f"Applied automated WCAG 2.2 remediations across {len(findings)} prior finding(s). "
+                    f"Re-evaluation of the remediated document shows {remaining_conf} remaining automated violation(s) "
+                    f"and a computed readiness score of {recheck_score}%."
+                ),
                 'metrics': {
-                    'total_findings': len(findings),
-                    'high_priority': 0,
-                    'medium_priority': 0,
-                    'elements_reviewed': len(findings)
+                    'total_findings': len(recheck.get('findings', [])),
+                    'confirmed_violations': remaining_conf,
+                    'critical_issues': recheck_metrics.get('critical_issues', 0),
+                    'high_priority': recheck_metrics.get('high_priority', 0),
+                    'medium_priority': recheck_metrics.get('medium_priority', 0),
+                    'low_priority': recheck_metrics.get('low_priority', 0),
+                    'elements_reviewed': recheck_metrics.get('total_elements_inspected', len(findings)),
                 },
-                'findings': findings,
-                'remediation_offer': 'Document has been updated with full WCAG maximum accuracy.',
+                'findings': recheck.get('findings', []),
+                'remediation_offer': 'Remediated document has been generated and re-evaluated.',
                 'remediated_document': remediated_doc,
-                'strengths': ['All form inputs, links, headings, alt texts, and ARIA roles remediated.'],
-                'validation_note': 'Document remediated with full WCAG 2.2 compliance.'
+                'strengths': recheck.get('strengths', []),
+                'validation_note': recheck.get('validation_note', 'Formal accessibility conformance should combine automated auditing with assistive-technology and manual verification.'),
             }
 
     if has_doc:
