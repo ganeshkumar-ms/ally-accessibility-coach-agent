@@ -2,7 +2,7 @@ import html
 
 
 def build_viewer_html(file_name: str, extracted_text: str) -> str:
-    safe_name = html.escape(file_name or 'source.html')
+    safe_name = html.escape(file_name or 'document.txt')
     safe_text = html.escape(extracted_text or '(No extractable text found)')
     return f"""<!doctype html>
 <html lang="en">

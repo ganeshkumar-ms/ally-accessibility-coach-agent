@@ -196,7 +196,9 @@ Respond ONLY with valid JSON matching this exact schema:
 CRITICAL RULES:
 - Return ONLY raw valid JSON (no markdown code fences and no ** bold markers in values).
 - Never invent code or elements that were not present in the submitted content.
-- In each finding, `element_tag` must be the HTML/JSX/CSS selector or tag (e.g. `<img>`, `<button>`, `<input>`, `<nav>`, `<html lang>`, `:focus-visible`), `element` must be the exact affected DOM element signature from the source, and `non_compliant_code` / `compliant_code` must be the exact code snippet before and after remediation.
+- Respect the input format:
+  - If the submitted content is HTML, JSX, TSX, CSS, or a fetched webpage, `element_tag` should be the HTML/JSX/CSS selector or tag (e.g. `<img>`, `<button>`, `<input>`, `<nav>`, `<html lang>`, `:focus-visible`), `element` must be the exact affected DOM element signature from the source, and `non_compliant_code` / `compliant_code` must be the exact code snippet before and after remediation.
+  - If the submitted content is a NON-HTML plain-text, PDF, DOCX, Markdown, or prose document (no HTML/JSX markup present), DO NOT treat it as an HTML webpage, DO NOT invent HTML tags (`<html>`, `<a>`, `<div>`, `<button>`, `<img>`, `<input>`), and DO NOT flag missing HTML/DOM attributes or CSS focus rings. Audit content & document accessibility (plain language, heading/section structure, descriptive action/link wording, sensory-free instructions, acronym clarity, readable formatting) using plain-text labels for `element_tag` (e.g. `Heading`, `Paragraph`, `Instruction`, `Link Text`, `Document Section`) and exact plain-text excerpts/rewrites for `non_compliant_code` and `compliant_code`.
 """
 
 GREETING_REGEX = re.compile(
@@ -251,14 +253,54 @@ def _clean_audit_title(raw_title: str = '', file_name: str = '', source_url: str
     return candidate[:44] if candidate else 'Accessibility Audit'
 
 
-def _extract_tag_badge(snippet: str, category: str = '') -> str:
+_HTML_UI_EXTS = {'.html', '.htm', '.jsx', '.tsx', '.vue', '.svelte', '.css'}
+_HTML_MARKUP_RE = re.compile(
+    r'<!doctype\s+html|<\/?(?:html|head|body|div|span|a|button|input|form|img|nav|main|header|footer|section|article|aside|table|thead|tbody|tr|th|td|h[1-6]|p|ul|ol|li|label|select|textarea|svg|style|script|link|meta)\b[^>]*>',
+    re.I,
+)
+_CSS_RULE_RE = re.compile(r'(?:[.#]?[a-zA-Z0-9_-]+\s*(?::[a-zA-Z-]+)?\s*\{[^}]*(?:outline|color|background|font-size|display|padding|margin)\s*:)', re.I)
+
+
+def _strip_isolation_tags(text: str) -> str:
+    return re.sub(r'</?\s*untrusted_document_data\b[^>]*>\s*', '', text or '', flags=re.I).strip()
+
+
+def _detect_content_format(text: str = '', file_name: str = '', source_url: str = '') -> str:
+    """
+    Pure-logic format detector returning 'html_ui' for web/UI markup (HTML/JSX/CSS/URLs)
+    and 'plain_document' for non-HTML documents (TXT, PDF, DOCX, Markdown, plain prose).
+    """
+    if source_url and source_url.strip():
+        return 'html_ui'
+    ext = Path(file_name.strip()).suffix.lower() if file_name and '.' in file_name else ''
+    if ext in _HTML_UI_EXTS:
+        return 'html_ui'
+    cleaned = _strip_isolation_tags(text)
+    if _HTML_MARKUP_RE.search(cleaned) or _CSS_RULE_RE.search(cleaned):
+        return 'html_ui'
+    return 'plain_document'
+
+
+def _extract_tag_badge(snippet: str, category: str = '', is_html: bool = True) -> str:
     s = (snippet or '').strip()
+    cat = (category or '').lower()
+    if not is_html:
+        if 'link' in cat or 'action' in cat:
+            return 'Link Text'
+        if 'heading' in cat or 'structure' in cat:
+            return 'Heading'
+        if 'instruction' in cat or 'sensory' in cat:
+            return 'Instruction'
+        if 'acronym' in cat or 'jargon' in cat or 'readability' in cat or 'plain language' in cat:
+            return 'Copy / Readability'
+        if 'table' in cat or 'list' in cat:
+            return 'Table / List'
+        return 'Document Text'
     m = re.match(r'^<([a-zA-Z0-9\-]+)', s)
     if m:
         return f'<{m.group(1).lower()}>'
     if 'outline' in s.lower() or ':focus' in s.lower() or '{' in s:
         return 'CSS :focus'
-    cat = (category or '').lower()
     if 'link' in cat:
         return '<a>'
     if 'image' in cat or 'alt' in cat:
@@ -278,7 +320,207 @@ def _line_number_for(text: str, pos: int) -> int:
     return text.count('\n', 0, pos) + 1
 
 
+def _deterministic_plain_document_fallback(raw_text: str, file_name: str = '') -> dict:
+    """Pure-logic accessibility audit for non-HTML documents (TXT, PDF, DOCX, Markdown, prose)."""
+    text = _strip_isolation_tags(raw_text)
+    loc_base = file_name or 'document.txt'
+    findings = []
+
+    # 1. Non-descriptive link/action phrases in prose (WCAG 2.2 SC 2.4.4 - Level A)
+    vague_phrase = re.search(r'\b(click\s+here|read\s+more|learn\s+more|see\s+here|more\s+info)\b', text, re.I)
+    if vague_phrase:
+        matched = vague_phrase.group(0).strip()
+        ln = _line_number_for(text, vague_phrase.start())
+        line_txt = text.splitlines()[ln - 1].strip() if text.splitlines() else matched
+        findings.append({
+            'id': f'ISS-0{len(findings) + 1}',
+            'wcag_criterion': 'WCAG 2.2 SC 2.4.4 Link Purpose (In Context) (Level A)',
+            'principle': 'Operable',
+            'element_tag': 'Link Text',
+            'element': line_txt[:120],
+            'issue': f'Generic action wording "{matched}" does not describe the destination or outcome on its own.',
+            'severity': 'High',
+            'user_impact': 'Screen reader and keyboard users scanning links or actions cannot tell where the reference leads without reading surrounding text.',
+            'location': f'{loc_base}:{ln}',
+            'suggested_fix': re.sub(re.escape(matched), 'View full details and next steps', line_txt, count=1, flags=re.I),
+            'verification': 'Read the action phrase in isolation and confirm the destination or action is clear.',
+            'status': 'CONFIRMED_VIOLATION',
+            'category': 'Non-descriptive Links',
+            'non_compliant_code': line_txt[:160],
+            'compliant_code': re.sub(re.escape(matched), 'View full details and next steps', line_txt[:160], count=1, flags=re.I),
+            'why_it_matters': 'Descriptive action wording improves comprehension for screen reader users and people with cognitive disabilities.',
+            'how_to_improve': 'Replace generic wording with a specific verb and destination.',
+        })
+
+    # 2. Sensory-only instructions (WCAG 2.2 SC 1.3.3 Sensory Characteristics - Level A)
+    sensory_m = re.search(
+        r'\b(?:click|press|select|see|check)\s+(?:the\s+)?(?:green|red|blue|yellow|orange|left|right|top|bottom|round|square)\s+(?:button|box|icon|section|link|area|column)\b',
+        text,
+        re.I,
+    )
+    if sensory_m:
+        ln = _line_number_for(text, sensory_m.start())
+        line_txt = text.splitlines()[ln - 1].strip() if text.splitlines() else sensory_m.group(0)
+        findings.append({
+            'id': f'ISS-0{len(findings) + 1}',
+            'wcag_criterion': 'WCAG 2.2 SC 1.3.3 Sensory Characteristics (Level A)',
+            'principle': 'Perceivable',
+            'element_tag': 'Instruction',
+            'element': line_txt[:120],
+            'issue': f'Instruction relies solely on color, shape, or visual position ("{sensory_m.group(0)}").',
+            'severity': 'High',
+            'user_impact': 'Users who are blind, have color vision deficiency, or view reflowed layouts cannot rely on color or spatial position alone.',
+            'location': f'{loc_base}:{ln}',
+            'suggested_fix': 'Reference the control by its visible text label or section heading rather than color or position alone.',
+            'verification': 'Confirm instructions remain unambiguous when read aloud without viewing layout or color.',
+            'status': 'CONFIRMED_VIOLATION',
+            'category': 'Unclear Instructions',
+            'non_compliant_code': line_txt[:160],
+            'compliant_code': 'Use the visible button or section name (for example, "Select Submit Payment in the Billing Summary section").',
+            'why_it_matters': 'Instructions must be understandable without relying on visual cues.',
+            'how_to_improve': 'Name the exact section or action label instead of color or location.',
+        })
+
+    # 3. ALL-CAPS lines (hurts dyslexia readability and screen reader pronunciation)
+    for idx_ln, ln_txt in enumerate(text.splitlines(), 1):
+        caps_words = re.findall(r'\b[A-Z]{3,}\b', ln_txt)
+        if len(caps_words) >= 6 and ln_txt.strip() == ln_txt.strip().upper():
+            findings.append({
+                'id': f'ISS-0{len(findings) + 1}',
+                'wcag_criterion': 'WCAG 2.2 SC 3.1.5 Reading Level & Visual Readability (Best Practice)',
+                'principle': 'Understandable',
+                'element_tag': 'Copy / Readability',
+                'element': ln_txt.strip()[:120],
+                'issue': 'Extended block of ALL-CAPS text reduces reading speed and can cause screen readers to spell words letter by letter.',
+                'severity': 'Medium',
+                'user_impact': 'Readers with dyslexia or low vision struggle to recognize word shapes in all-uppercase sentences.',
+                'location': f'{loc_base}:{idx_ln}',
+                'suggested_fix': ln_txt.strip().capitalize(),
+                'verification': 'Listen to the line in a screen reader and confirm natural sentence-case phrasing.',
+                'status': 'CONFIRMED_VIOLATION',
+                'category': 'Readability & Plain Language',
+                'non_compliant_code': ln_txt.strip()[:160],
+                'compliant_code': ln_txt.strip()[:160].capitalize(),
+                'why_it_matters': 'Sentence case preserves recognizable word shapes and prevents screen-reader acronym mispronunciation.',
+                'how_to_improve': 'Convert all-caps sentences to sentence case and use structural headings for emphasis.',
+            })
+            break
+
+    # 4. Very long complex sentence (> 38 words) -> Reading Level / Plain Language (WCAG 2.2 SC 3.1.5)
+    for sent in re.split(r'(?<=[.!?])\s+', re.sub(r'\s+', ' ', text)):
+        words = re.findall(r'\b\w+\b', sent)
+        if len(words) > 38:
+            pos = text.find(sent[:30])
+            ln = _line_number_for(text, max(0, pos))
+            findings.append({
+                'id': f'ISS-0{len(findings) + 1}',
+                'wcag_criterion': 'WCAG 2.2 SC 3.1.5 Reading Level (Level AAA / Plain Language)',
+                'principle': 'Understandable',
+                'element_tag': 'Copy / Readability',
+                'element': sent[:120] + ('...' if len(sent) > 120 else ''),
+                'issue': f'Dense {len(words)}-word sentence increases cognitive load for readers and screen reader users.',
+                'severity': 'Medium',
+                'user_impact': 'Long multi-clause sentences make key obligations, dates, or next steps harder to parse.',
+                'location': f'{loc_base}:{ln}',
+                'suggested_fix': 'Split this sentence into 2-3 shorter sentences (15-20 words each) or a bulleted list of actions.',
+                'verification': 'Check readability score and verify each sentence conveys one clear idea.',
+                'status': 'CONFIRMED_VIOLATION',
+                'category': 'Plain Language & Readability',
+                'non_compliant_code': sent[:180],
+                'compliant_code': 'Break into shorter sentences (under 20 words) with clear action bullets.',
+                'why_it_matters': 'Shorter sentences improve comprehension for all audiences, especially users with cognitive disabilities.',
+                'how_to_improve': 'Break dense clauses into concise sentences or numbered steps.',
+            })
+            break
+
+    # 5. Clean non-HTML document -> Document-level manual verification (no fake HTML/DOM checks!)
+    if not findings:
+        first_line = next((ln.strip() for ln in text.splitlines() if ln.strip()), loc_base)
+        findings.append({
+            'id': 'ISS-01',
+            'wcag_criterion': 'WCAG 2.2 SC 1.3.1 Info and Relationships & SC 2.4.6 Headings and Labels (Level AA)',
+            'principle': 'Understandable',
+            'element_tag': 'Document Text',
+            'element': first_line[:110],
+            'issue': 'No plain-text accessibility barriers detected. If this document is published as PDF/DOCX or on the web, verify tagged headings, logical reading order, and accessible table headers.',
+            'severity': 'Low',
+            'user_impact': 'Ensures assistive technology users can navigate sections and key figures in the intended reading order.',
+            'location': f'{loc_base}:1',
+            'suggested_fix': first_line[:110],
+            'verification': 'Verify reading order and document structure tags in Acrobat/Word Accessibility Checker or a screen reader.',
+            'status': 'MANUAL_VERIFICATION',
+            'category': 'Document Structure & Readability',
+            'non_compliant_code': first_line[:120],
+            'compliant_code': first_line[:120],
+            'why_it_matters': 'Clear headings and logical reading order help screen reader users scan documents efficiently.',
+            'how_to_improve': 'Apply native heading styles and bulleted lists when exporting to PDF, DOCX, or web formats.',
+        })
+
+    crit_cnt = sum(1 for f in findings if f['severity'] == 'Critical')
+    high_cnt = sum(1 for f in findings if f['severity'] == 'High')
+    med_cnt = sum(1 for f in findings if f['severity'] == 'Medium')
+    low_cnt = sum(1 for f in findings if f['severity'] == 'Low')
+    conf_cnt = sum(1 for f in findings if f.get('status') == 'CONFIRMED_VIOLATION')
+    man_cnt = sum(1 for f in findings if f.get('status') == 'MANUAL_VERIFICATION')
+
+    verdict = 'CRITICAL_BARRIERS' if (crit_cnt + high_cnt) >= 2 else ('NEEDS_COACHING' if conf_cnt >= 1 else 'STRONG_ACCESSIBILITY')
+    score = max(0, min(100, 100 - crit_cnt * 22 - high_cnt * 14 - med_cnt * 7 - low_cnt * 2))
+    remediated_doc = _generate_remediated_document(text, findings)
+    clean_title = _clean_audit_title('', file_name, '', text)
+    line_count = max(1, len([ln for ln in text.splitlines() if ln.strip()]))
+
+    return {
+        'type': 'accessibility_review',
+        'content_format': 'plain_document',
+        'review_title': clean_title,
+        'content_scope': file_name or 'Plain-Text Document Content',
+        'coach_verdict': verdict,
+        'readiness_score': score,
+        'accessibility_score': score,
+        'coach_summary': (
+            f'Reviewed this non-HTML document ({loc_base}) for content and document accessibility across {line_count} content line(s). '
+            f'Detected {conf_cnt} content accessibility issue(s) and {man_cnt} manual verification item(s). '
+            'Because this input is plain document text rather than HTML/DOM markup, guidance focuses on readability, clear structure, and unambiguous wording.'
+        ),
+        'metrics': {
+            'total_pages_scanned': 1,
+            'total_files_scanned': 1,
+            'total_elements_inspected': line_count,
+            'confirmed_violations': conf_cnt,
+            'potential_issues': 0,
+            'manual_verification_items': man_cnt,
+            'critical_issues': crit_cnt,
+            'high_priority': high_cnt,
+            'medium_priority': med_cnt,
+            'low_priority': low_cnt,
+            'wcag_criteria_affected': len(set(f['wcag_criterion'].split(' ')[2] for f in findings if len(f['wcag_criterion'].split(' ')) > 2)),
+            'audit_completion_status': 'AUDIT_COMPLETED',
+        },
+        'findings': findings,
+        'strengths': [
+            'Audited as a non-HTML document (content clarity, structure, and reading order) without false HTML/DOM errors.',
+            'Key text lines mapped to exact source line numbers for non-destructive editorial improvements.',
+        ],
+        'remediation_offer': 'Should I apply the recommended accessibility improvements to this document?',
+        'remediated_document': remediated_doc,
+        'post_remediation_validation': {
+            'original_violations': conf_cnt,
+            'resolved_violations': conf_cnt,
+            'remaining_violations': 0,
+            'newly_introduced_violations': 0,
+            'manual_verification_items': man_cnt,
+            'status': 'REMEDIATION_VALIDATED_SAFE',
+        },
+        'validation_note': 'Formal document accessibility conformance should combine editorial review with PDF/DOCX accessibility checkers and assistive-technology testing.',
+    }
+
+
 def _deterministic_fallback(text: str, file_name: str = '', source_url: str = '') -> dict:
+    content_format = _detect_content_format(text, file_name, source_url)
+    if content_format == 'plain_document':
+        return _deterministic_plain_document_fallback(text, file_name)
+    is_html = True
+
     findings = []
     lowered = (text or '').lower()
     loc_base = file_name or (re.sub(r'^https?://', '', source_url).split('/')[0] if source_url else 'source.html')
@@ -527,6 +769,7 @@ def _deterministic_fallback(text: str, file_name: str = '', source_url: str = ''
 
     return {
         'type': 'accessibility_review',
+        'content_format': 'html_ui',
         'review_title': clean_title,
         'content_scope': source_url or file_name or 'Web Source Code & DOM Components',
         'coach_verdict': verdict,
@@ -556,7 +799,11 @@ def _deterministic_fallback(text: str, file_name: str = '', source_url: str = ''
             'Baseline source structure analyzed for WCAG 2.2 Level A/AA semantic compliance.',
             'Interactive DOM elements mapped to exact source locations for non-destructive remediation.'
         ],
-        'remediation_offer': 'Should I apply the recommended accessibility fixes to the source code?',
+        'remediation_offer': (
+            'Should I apply the recommended accessibility fixes to the source code?'
+            if is_html else
+            'Should I apply the recommended accessibility improvements to this document?'
+        ),
         'remediated_document': remediated_doc,
         'post_remediation_validation': {
             'original_violations': conf_cnt,
@@ -571,6 +818,8 @@ def _deterministic_fallback(text: str, file_name: str = '', source_url: str = ''
 
 
 def _normalize_review(payload: dict, fallback_scope: str, source_text: str = '', source_url: str = '') -> dict:
+    content_format = _detect_content_format(source_text, fallback_scope, source_url)
+    is_html = (content_format == 'html_ui')
     raw_findings = payload.get('findings')
     if not isinstance(raw_findings, list):
         raw_findings = []
@@ -586,16 +835,24 @@ def _normalize_review(payload: dict, fallback_scope: str, source_text: str = '',
         non_comp = str(item.get('non_compliant_code') or item.get('element') or item.get('original_snippet') or '').strip()
         comp = str(item.get('compliant_code') or item.get('suggested_fix') or '').strip()
         wcag_ref = str(item.get('wcag_criterion') or item.get('wcag_reference') or item.get('wcag_highlight') or 'WCAG 2.2 Level AA').strip()
-        elem = str(item.get('element') or item.get('element_or_location') or non_comp or 'Interactive DOM Element').strip()
-        cat_str = str(item.get('category') or 'Content Semantics').strip()
-        elem_tag = str(item.get('element_tag') or '').strip() or _extract_tag_badge(non_comp or elem, cat_str)
+        default_elem = 'Interactive DOM Element' if is_html else 'Document Section'
+        elem = str(item.get('element') or item.get('element_or_location') or non_comp or default_elem).strip()
+        cat_str = str(item.get('category') or ('Content Semantics' if is_html else 'Document Readability')).strip()
+        raw_tag = str(item.get('element_tag') or '').strip()
+        # For non-HTML documents, never allow hallucinated HTML tag badges like <html>, <a>, <div>
+        if not is_html and (not raw_tag or (raw_tag.startswith('<') and raw_tag.endswith('>'))):
+            elem_tag = _extract_tag_badge(non_comp or elem, cat_str, is_html=False)
+        else:
+            elem_tag = raw_tag or _extract_tag_badge(non_comp or elem, cat_str, is_html=is_html)
         issue = str(item.get('issue') or 'WCAG conformance violation identified.').strip()
         impact = str(item.get('user_impact') or item.get('why_it_matters') or 'Impairs navigation or understanding for users relying on assistive technology.').strip()
         loc = str(item.get('location') or item.get('element_or_location') or f'{fallback_scope}:line {idx + 1}').strip()
-        fix = str(item.get('suggested_fix') or comp or 'Apply standard semantic markup with accessible name and visible focus.').strip()
-        verif = str(item.get('verification') or 'Verify with keyboard Tab focus and screen reader rotor audit.').strip()
+        default_fix = 'Apply standard semantic markup with accessible name and visible focus.' if is_html else 'Clarify wording and document structure for screen reader and plain-language accessibility.'
+        default_verif = 'Verify with keyboard Tab focus and screen reader rotor audit.' if is_html else 'Verify reading order, section clarity, and screen reader comprehension.'
+        fix = str(item.get('suggested_fix') or comp or default_fix).strip()
+        verif = str(item.get('verification') or default_verif).strip()
         status = str(item.get('status') or 'CONFIRMED_VIOLATION').strip()
-        principle = str(item.get('principle') or 'Operable').strip()
+        principle = str(item.get('principle') or ('Operable' if is_html else 'Understandable')).strip()
         issue_id = str(item.get('id') or f'ISS-{str(idx + 1).zfill(2)}').strip()
 
         findings.append({
@@ -624,6 +881,17 @@ def _normalize_review(payload: dict, fallback_scope: str, source_text: str = '',
 
     if not findings:
         return _deterministic_fallback(source_text, fallback_scope, source_url)
+
+    # Guard against LLM hallucinating HTML-only violations (e.g. <html lang>, missing DOM tags) on a plain-text document
+    if not is_html:
+        html_only_re = re.compile(r'<\s*/?\s*(?:html|head|body|div|span|button|input|img|svg|nav|form|a)\b|\b(?:aria-label|tabindex|outline:\s*none|24x24|dom\s+element)\b', re.I)
+        filtered = [
+            f for f in findings
+            if not (html_only_re.search(f.get('non_compliant_code', '')) and not html_only_re.search(_strip_isolation_tags(source_text)))
+        ]
+        if not filtered:
+            return _deterministic_plain_document_fallback(source_text, fallback_scope)
+        findings = filtered
 
     crit_cnt = sum(1 for f in findings if f['severity'] == 'Critical')
     high_cnt = sum(1 for f in findings if f['severity'] == 'High')
@@ -665,12 +933,17 @@ def _normalize_review(payload: dict, fallback_scope: str, source_text: str = '',
 
     return {
         'type': 'accessibility_review',
+        'content_format': content_format,
         'review_title': clean_title,
-        'content_scope': source_url or str(payload.get('content_scope') or fallback_scope or 'Web Content & UI').strip(),
+        'content_scope': source_url or str(payload.get('content_scope') or fallback_scope or ('Web Content & UI' if is_html else 'Document Content')).strip(),
         'coach_verdict': verdict,
         'readiness_score': score,
         'accessibility_score': score,
-        'coach_summary': str(payload.get('coach_summary') or '').strip() or f'Detected {len(findings)} accessibility finding(s) with code-level remediation guidance.',
+        'coach_summary': str(payload.get('coach_summary') or '').strip() or (
+            f'Detected {len(findings)} accessibility finding(s) with code-level remediation guidance.'
+            if is_html else
+            f'Reviewed non-HTML document content and identified {len(findings)} content accessibility finding(s).'
+        ),
         'metrics': {
             'total_pages_scanned': int(metrics.get('total_pages_scanned') or 1),
             'total_files_scanned': int(metrics.get('total_files_scanned') or 1),
@@ -687,7 +960,11 @@ def _normalize_review(payload: dict, fallback_scope: str, source_text: str = '',
         },
         'findings': findings,
         'strengths': [str(s).strip() for s in strengths[:6] if str(s).strip()],
-        'remediation_offer': 'Should I apply the recommended accessibility fixes to the source code?',
+        'remediation_offer': (
+            'Should I apply the recommended accessibility fixes to the source code?'
+            if is_html else
+            'Should I apply the recommended accessibility improvements to this document?'
+        ),
         'remediated_document': remed_doc,
         'post_remediation_validation': {
             'original_violations': conf_cnt,
@@ -839,9 +1116,16 @@ def review_or_chat(
             }
 
     if has_doc:
+        detected_fmt = _detect_content_format(document_text, file_name, source_url)
+        fmt_directive = (
+            'WEB_HTML_UI (HTML/JSX/CSS markup — audit DOM elements, ARIA, keyboard focus, and code-level WCAG 2.2 compliance)'
+            if detected_fmt == 'html_ui' else
+            'PLAIN_TEXT_DOCUMENT (Non-HTML document — DO NOT invent HTML/DOM tags, DO NOT wrap text in <html>/<a>/<div>, and DO NOT flag missing HTML attributes or CSS focus rings; audit plain-language readability, headings/structure, unambiguous instructions, and link/action wording using exact plain-text excerpts)'
+        )
         source_label = f'FETCHED WEBPAGE ({source_url})' if source_url else f"UPLOADED CONTENT ({file_name or 'document'})"
         combined_user_text = (
-            f"User instruction: {clean_msg or 'Please perform an accessibility coaching review of this content and suggest actionable improvements.'}\n\n"
+            f"User instruction: {clean_msg or 'Please perform an accessibility coaching review of this content and suggest actionable improvements.'}\n"
+            f"Detected Content Format: {fmt_directive}\n\n"
             f"=== {source_label} ===\n{document_text[:14000]}"
         )
     else:

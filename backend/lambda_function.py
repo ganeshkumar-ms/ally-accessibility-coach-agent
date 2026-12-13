@@ -120,7 +120,7 @@ def lambda_handler(event, context):
     if method == 'GET' and raw_path == '/api/view-document':
         qs = event.get('queryStringParameters') or {}
         s3_key = unquote(qs.get('s3_key', ''))
-        file_name = qs.get('file_name') or (s3_key.split('/')[-1] if s3_key else 'content.html')
+        file_name = qs.get('file_name') or (s3_key.split('/')[-1] if s3_key else 'document.txt')
         try:
             raw = _read_s3_bytes(s3_key)
             text = document_service.extract_document_text(raw, file_name)
@@ -145,7 +145,7 @@ def lambda_handler(event, context):
     if method == 'POST' and raw_path == '/api/get-upload-url':
         if not S3_BUCKET:
             return _json_response(500, {'detail': 'Upload bucket not configured'})
-        file_name = body.get('file_name') or 'content.html'
+        file_name = body.get('file_name') or 'document.txt'
         content_type = body.get('content_type') or 'application/octet-stream'
         safe_name = re.sub(r'[^A-Za-z0-9._-]', '_', file_name)
         key = f'uploads/{uuid.uuid4().hex}_{safe_name}'
@@ -179,7 +179,7 @@ def lambda_handler(event, context):
                         'file_name': fname,
                     })
 
-            doc_text = document_service.extract_document_text(raw_bytes, fname or 'content.html') if raw_bytes else ''
+            doc_text = document_service.extract_document_text(raw_bytes, fname or 'document.txt') if raw_bytes else ''
             if has_upload:
                 post_rej = file_validation.validate_file_post_extract(fname or 'uploaded_file', raw_bytes, doc_text)
                 if post_rej:

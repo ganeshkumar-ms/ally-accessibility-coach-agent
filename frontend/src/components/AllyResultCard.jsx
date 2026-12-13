@@ -761,15 +761,24 @@ function _InnerAllyResultCard({ data, guardrails: propGuardrails, onSendPrompt }
       {(showRemediated || isRemediated) && remediatedDoc && (
         <div className="remediatedDocViewer">
           <div className="viewerHeader">
-            <span>APPLIED WCAG 2.2 CODE CHANGES &amp; REMEDIATED SOURCE</span>
-            <span className="wcagBadgeSuccess">WCAG 2.2 LEVEL A/AA APPLIED</span>
+            <span>
+              {data?.content_format === 'plain_document'
+                ? 'APPLIED ACCESSIBILITY IMPROVEMENTS & REVISED DOCUMENT'
+                : 'APPLIED WCAG 2.2 CODE CHANGES & REMEDIATED SOURCE'}
+            </span>
+            <span className="wcagBadgeSuccess">
+              {data?.content_format === 'plain_document'
+                ? 'DOCUMENT ACCESSIBILITY APPLIED'
+                : 'WCAG 2.2 LEVEL A/AA APPLIED'}
+            </span>
           </div>
 
           {findings.length > 0 && (
             <div style={{ padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: '10px', borderBottom: '1px solid rgba(7, 140, 255, 0.2)' }}>
               {findings.map((f, idx) => {
-                const beforeCode = f.non_compliant_code || f.element || f.original_snippet || '<!-- Original markup -->'
-                const afterCode = f.compliant_code || f.suggested_fix || '<!-- Remediated markup -->'
+                const isPlainDoc = data?.content_format === 'plain_document'
+                const beforeCode = f.non_compliant_code || f.element || f.original_snippet || (isPlainDoc ? 'Original excerpt' : '<!-- Original markup -->')
+                const afterCode = f.compliant_code || f.suggested_fix || (isPlainDoc ? 'Accessible revision' : '<!-- Remediated markup -->')
                 return (
                   <div key={f.id || idx} style={{ background: 'rgba(2, 12, 22, 0.65)', border: '1px solid rgba(7, 140, 255, 0.22)', borderRadius: '8px', padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', fontSize: '11.5px', fontWeight: 700, color: '#38bdf8' }}>
@@ -778,11 +787,11 @@ function _InnerAllyResultCard({ data, guardrails: propGuardrails, onSendPrompt }
                     </div>
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
                       <div style={{ background: 'rgba(244, 63, 94, 0.08)', border: '1px solid rgba(244, 63, 94, 0.3)', borderRadius: '6px', padding: '6px 8px' }}>
-                        <div style={{ fontSize: '10px', fontWeight: 800, color: '#fda4af', marginBottom: '4px', letterSpacing: '0.5px' }}>ORIGINAL CODE</div>
+                        <div style={{ fontSize: '10px', fontWeight: 800, color: '#fda4af', marginBottom: '4px', letterSpacing: '0.5px' }}>{isPlainDoc ? 'ORIGINAL TEXT' : 'ORIGINAL CODE'}</div>
                         <pre style={{ margin: 0, fontSize: '11.5px', color: '#fecdd3', whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontFamily: 'ui-monospace, Consolas, monospace' }}><code>{beforeCode}</code></pre>
                       </div>
                       <div style={{ background: 'rgba(16, 185, 129, 0.08)', border: '1px solid rgba(16, 185, 129, 0.35)', borderRadius: '6px', padding: '6px 8px' }}>
-                        <div style={{ fontSize: '10px', fontWeight: 800, color: '#6ee7b7', marginBottom: '4px', letterSpacing: '0.5px' }}>REMEDIATED CODE</div>
+                        <div style={{ fontSize: '10px', fontWeight: 800, color: '#6ee7b7', marginBottom: '4px', letterSpacing: '0.5px' }}>{isPlainDoc ? 'ACCESSIBLE REVISION' : 'REMEDIATED CODE'}</div>
                         <pre style={{ margin: 0, fontSize: '11.5px', color: '#a7f3d0', whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontFamily: 'ui-monospace, Consolas, monospace' }}><code>{afterCode}</code></pre>
                       </div>
                     </div>

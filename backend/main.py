@@ -69,7 +69,7 @@ def health():
 def get_upload_url(req: UploadUrlRequest):
     if not S3_BUCKET:
         raise HTTPException(status_code=500, detail='Upload bucket not configured')
-    safe_name = re.sub(r'[^A-Za-z0-9._-]', '_', req.file_name or 'content.html')
+    safe_name = re.sub(r'[^A-Za-z0-9._-]', '_', req.file_name or 'document.txt')
     key = f'uploads/{uuid.uuid4().hex}_{safe_name}'
     s3 = boto3.client('s3', region_name=os.getenv('AWS_REGION') or 'us-east-1')
     url = s3.generate_presigned_url(
@@ -133,7 +133,7 @@ def review(req: ReviewRequest):
     items: List[DocumentItem] = list(req.documents or [])
     if not items and (req.file_name or (req.file_content_base64 is not None) or req.s3_key):
         items.append(DocumentItem(
-            name=req.file_name or 'content.html',
+            name=req.file_name or 'document.txt',
             content_base64=req.file_content_base64,
             s3_key=req.s3_key,
         ))
@@ -142,7 +142,7 @@ def review(req: ReviewRequest):
     quarantined_files = []
 
     for item in items[:25]:
-        fname = item.name or 'content.html'
+        fname = item.name or 'document.txt'
         raw_bytes = b''
         doc_text = ''
 
