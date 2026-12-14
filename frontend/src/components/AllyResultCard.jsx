@@ -283,6 +283,52 @@ function _InnerAllyResultCard({ data, guardrails: propGuardrails, onSendPrompt }
   })()
   const score = data.accessibility_score ?? data.readiness_score ?? computedFallbackScore
   const isRemediated = Boolean(data.is_remediated)
+  const isPlainDoc = data?.content_format === 'plain_document'
+  const remediatedTarget = useMemo(() => {
+    const rawFile = String(data?.file_name || '').trim()
+    const imgExts = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'])
+    let ext = ''
+    let stem = ''
+    if (rawFile && rawFile.includes('.') && !/^https?:\/\//i.test(rawFile)) {
+      const idx = rawFile.lastIndexOf('.')
+      stem = rawFile.slice(0, idx)
+      ext = rawFile.slice(idx + 1).toLowerCase()
+      if (imgExts.has(ext)) ext = 'txt'
+    } else if (data?.source_url || /^https?:\/\//i.test(rawFile)) {
+      const host = String(data?.source_url || rawFile).replace(/^https?:\/\//i, '').split(/[/?#]/)[0] || 'Webpage'
+      stem = host
+      ext = 'html'
+    } else {
+      stem = isPlainDoc ? 'Document' : 'Accessible_Source'
+      ext = isPlainDoc ? 'txt' : 'html'
+    }
+    const cleanStem = (stem || 'Document')
+      .replace(/[^a-zA-Z0-9._-]/g, '_')
+      .replace(/^(?:remediated_|Remediated_)+/i, '')
+      .replace(/_(?:Remediated|Fixed|Redesigned)$/i, '') || 'Document'
+    const mimeMap = {
+      html: 'text/html;charset=utf-8',
+      htm: 'text/html;charset=utf-8',
+      css: 'text/css;charset=utf-8',
+      scss: 'text/x-scss;charset=utf-8',
+      svg: 'image/svg+xml;charset=utf-8',
+      js: 'text/javascript;charset=utf-8',
+      jsx: 'text/plain;charset=utf-8',
+      ts: 'text/plain;charset=utf-8',
+      tsx: 'text/plain;charset=utf-8',
+      vue: 'text/plain;charset=utf-8',
+      svelte: 'text/plain;charset=utf-8',
+      md: 'text/markdown;charset=utf-8',
+      json: 'application/json;charset=utf-8',
+      txt: 'text/plain;charset=utf-8',
+    }
+    return {
+      ext,
+      filename: `${cleanStem}_Remediated.${ext}`,
+      mime: mimeMap[ext] || 'text/plain;charset=utf-8',
+    }
+  }, [data?.file_name, data?.source_url, isPlainDoc])
+
   const remediatedDoc = useMemo(() => {
     if (data.remediated_document && String(data.remediated_document).trim()) {
       return String(data.remediated_document).trim()
@@ -301,10 +347,13 @@ function _InnerAllyResultCard({ data, guardrails: propGuardrails, onSendPrompt }
     const snippets = findings
       .map(f => f.compliant_code || f.suggested_fix)
       .filter(Boolean)
+    if (isPlainDoc) {
+      return snippets.length > 0 ? snippets.join('\n\n') : 'Accessible revised document text.'
+    }
     return snippets.length > 0
       ? `<!-- WCAG 2.2 Level A/AA Remediated Code -->\n${snippets.join('\n\n')}`
       : '<!-- Verified WCAG 2.2 Accessible Source Code -->'
-  }, [data.remediated_document, data.extracted_text, findings])
+  }, [data.remediated_document, data.extracted_text, findings, isPlainDoc])
   const quarantinedFiles = data.quarantined_files || []
 
   // Extract categories for filter dropdown
@@ -340,14 +389,11 @@ function _InnerAllyResultCard({ data, guardrails: propGuardrails, onSendPrompt }
 
   function downloadRemediatedFile() {
     if (!remediatedDoc) return
-    const baseName = data.file_name || data.content_scope || 'accessible_document.html'
-    const cleanName = baseName.replace(/[^a-zA-Z0-9._-]/g, '_')
-    const outName = cleanName.includes('.') ? `remediated_${cleanName}` : `remediated_${cleanName}.html`
-    const blob = new Blob([remediatedDoc], { type: 'text/html;charset=utf-8' })
+    const blob = new Blob([remediatedDoc], { type: remediatedTarget.mime })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = outName
+    a.download = remediatedTarget.filename
     document.body.appendChild(a)
     a.click()
     document.body.removeChild(a)
@@ -815,7 +861,7 @@ function _InnerAllyResultCard({ data, guardrails: propGuardrails, onSendPrompt }
                 <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
                 <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
               </svg>
-              <span>{copiedCode ? 'Copied to Clipboard' : 'Copy Remediated Code'}</span>
+              <span>{copiedCode ? 'Copied to Clipboard' : (isPlainDoc ? 'Copy Remediated Text' : 'Copy Remediated Code')}</span>
             </button>
             <button
               type="button"
@@ -827,7 +873,7 @@ function _InnerAllyResultCard({ data, guardrails: propGuardrails, onSendPrompt }
                 <polyline points="7 10 12 15 17 10" />
                 <line x1="12" y1="15" x2="12" y2="3" />
               </svg>
-              <span>Download Remediated Source</span>
+              <span>Download Remediated (.{remediatedTarget.ext})</span>
             </button>
           </div>
         </div>
@@ -879,14 +925,14 @@ function _InnerAllyResultCard({ data, guardrails: propGuardrails, onSendPrompt }
                   className="btnQuickCopy"
                   onClick={copyRemediatedCode}
                 >
-                  {copiedCode ? 'Copied' : 'Copy Remediated Code'}
+                  {copiedCode ? 'Copied' : (isPlainDoc ? 'Copy Remediated Text' : 'Copy Remediated Code')}
                 </button>
                 <button
                   type="button"
                   className="btnQuickDownload"
                   onClick={downloadRemediatedFile}
                 >
-                  Download Remediated Source (.html)
+                  Download Remediated (.{remediatedTarget.ext})
                 </button>
               </div>
             ) : (

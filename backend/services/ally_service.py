@@ -1176,21 +1176,24 @@ def review_or_chat(
     }
 
 def _generate_remediated_document(original_doc: str, findings: list) -> str:
-    """Applies all suggested WCAG compliant code fixes to the original document text."""
+    """Applies all suggested WCAG compliant fixes to the original document or code."""
+    is_plain = bool(original_doc) and _detect_content_format(original_doc, '') == 'plain_document'
     if not original_doc:
-        # If no full document text, synthesize compliant markup from findings
-        lines = ["<!-- Accessible WCAG 2.2 Compliant Remediated Output -->"]
+        lines = []
         for f in findings:
-            if f.get('compliant_code'):
-                lines.append(f.get('compliant_code'))
+            snippet = f.get('compliant_code') or f.get('suggested_fix')
+            if snippet:
+                lines.append(str(snippet))
         return "\n".join(lines)
-    
+
     remediated = re.sub(r'</?\s*untrusted_document_data\b[^>]*>\s*', '', original_doc, flags=re.IGNORECASE).strip()
     for f in findings:
         non_comp = f.get('non_compliant_code') or f.get('original_snippet')
         comp = f.get('compliant_code') or f.get('suggested_fix')
         if non_comp and comp and non_comp in remediated:
             remediated = remediated.replace(non_comp, comp)
+    if is_plain:
+        remediated = re.sub(r'<!--[\s\S]*?-->', '', remediated).strip()
     return remediated
 
 
